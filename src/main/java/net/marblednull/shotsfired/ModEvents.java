@@ -7,11 +7,18 @@ import net.marblednull.shotsfired.config.TACZEjectionConfig;
 import net.marblednull.shotsfired.config.TACZReloadConfig;
 import net.marblednull.shotsfired.util.DropData;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.core.Direction;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraftforge.common.capabilities.ForgeCapabilities;
+import net.minecraftforge.common.util.FakePlayer;
+import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.minecraftforge.fml.common.Mod;
+import net.minecraftforge.items.ItemHandlerHelper;
 import net.minecraftforge.registries.ForgeRegistries;
 import org.slf4j.Logger;
 
@@ -19,6 +26,7 @@ import java.util.Map;
 
 import static net.marblednull.shotsfired.util.LaunchItemUtil.spawnAndLaunchItem;
 
+@Mod.EventBusSubscriber(modid = ShotsFired.MODID, bus = Mod.EventBusSubscriber.Bus.FORGE)
 public class ModEvents {
     ///  Main class that handles the casing firing sequence and casing creation, while item physics are gotten from a util.
     private static final Logger LOGGER = LogUtils.getLogger();
@@ -27,37 +35,62 @@ public class ModEvents {
 
     //help from and credit to Leducklet/Corrineduck and ChatGPT smh
 
-    public static void spawnCasing(com.tacz.guns.api.event.common.GunFireEvent gunEvent, Item casingItem, double dropChance, String gunId) {
-        //Create casing entity
+    public static void spawnCasing(com.tacz.guns.api.event.common.GunFireEvent gunEvent, Item casingItem, String gunId) {
+        //Create casing entity with velocity
 
-        // Allow casing creation if this is true.
-        // dropChance is thus the chance to spawn a casing.
-        // 100 > 99.9, so continue
-        if (dropChance >= randomBulletChance.nextFloat() * 100) {
-            //LOGGER.warn("Casing broke! Ignoring further shot creation");
-
-            //Create casing entity with velocity
-
-            Map<String, TACZEjectionConfig.EjectionInfo> ejectionConfigMap = TACZEjectionConfig.EJECTION_MAP.get();
-            TACZEjectionConfig.EjectionInfo ejectionInfoByGun;
-            if (ejectionConfigMap.containsKey(gunId)) {
-                ejectionInfoByGun = ejectionConfigMap.get(gunId);
-            } else {
-                ejectionInfoByGun = ejectionConfigMap.get("fallback");
-            }
-
-            // stuff for the spawn and launch method
-            LivingEntity player = gunEvent.getShooter();
-            double forwardOffset = ejectionInfoByGun.offsetX();
-            double sideOffset = ejectionInfoByGun.offsetY();
-            double upOffset = ejectionInfoByGun.offsetZ();
-            double yawOffset = ejectionInfoByGun.rotationYawDeg();
-            double pitchOffset = ejectionInfoByGun.rotationPitchDeg();
-            double rollOffset = ejectionInfoByGun.rotationRollDeg();
-            double velocity = ejectionInfoByGun.velocity();
-
-            spawnAndLaunchItem(player, forwardOffset, sideOffset, upOffset, yawOffset, pitchOffset, rollOffset, velocity, casingItem);
+        Map<String, TACZEjectionConfig.EjectionInfo> ejectionConfigMap = TACZEjectionConfig.EJECTION_MAP.get();
+        TACZEjectionConfig.EjectionInfo ejectionInfoByGun;
+        if (ejectionConfigMap.containsKey(gunId)) {
+            ejectionInfoByGun = ejectionConfigMap.get(gunId);
+        } else {
+            ejectionInfoByGun = ejectionConfigMap.get("fallback");
         }
+
+        // stuff for the spawn and launch method
+        Player player = (Player) gunEvent.getShooter();
+        double forwardOffset = ejectionInfoByGun.offsetX();
+        double sideOffset = ejectionInfoByGun.offsetY();
+        double upOffset = ejectionInfoByGun.offsetZ();
+        double yawOffset = ejectionInfoByGun.rotationYawDeg();
+        double pitchOffset = ejectionInfoByGun.rotationPitchDeg();
+        double rollOffset = ejectionInfoByGun.rotationRollDeg();
+        double velocity = ejectionInfoByGun.velocity();
+
+        spawnAndLaunchItem(player, forwardOffset, sideOffset, upOffset, yawOffset, pitchOffset, rollOffset, velocity, casingItem);
+    }
+    //TODO something like this could theoretically be used for a backpack upgrade later down the line so the player can deposit casings directly into backpack
+    /**
+     * Attempt to deposit the casing below the sentry, but launch it as usual if no suitable container is found
+     * @param gunEvent GunFireEvent
+     * @param casingItem casing item from map
+     * @param gunId gun ID from event
+     */
+    public static void tryDepositCasing(com.tacz.guns.api.event.common.GunFireEvent gunEvent, Item casingItem, String gunId) {
+        if (gunEvent.getShooter().level().getBlockEntity(gunEvent.getShooter().getOnPos()) != null) {
+            boolean result = insertInto(gunEvent.getShooter().level().getBlockEntity(gunEvent.getShooter().getOnPos()), casingItem.getDefaultInstance());
+            if (result) {
+                return;
+            }
+        }
+        // all other checks failed, launch casing as normal
+        spawnCasing(gunEvent, casingItem, gunId);
+    }
+
+    private static boolean insertInto(BlockEntity be, ItemStack stack) {
+        BlockEntity below = be.getLevel().getBlockEntity(be.getBlockPos().below());
+        if (below == null) {
+            return false;
+        }
+        boolean isContainer = below.getCapability(ForgeCapabilities.ITEM_HANDLER, Direction.UP).isPresent();
+        if (isContainer) {
+            ItemStack remainder = below
+                    .getCapability(ForgeCapabilities.ITEM_HANDLER, Direction.UP)
+                    .resolve()
+                    .map(handler -> ItemHandlerHelper.insertItemStacked(handler, stack, false))
+                    .orElse(stack);
+            return remainder.isEmpty();
+        }
+        return false;
     }
 
         public static void spawnReloadCasing(com.tacz.guns.api.event.common.GunReloadEvent gunEvent, Item casingItem, double dropChance, TACZEjectionConfig.EjectionInfo ejectionInfoByGun) {
@@ -84,7 +117,8 @@ public class ModEvents {
         }
     }
 
-    public static void weaponFireEvent(com.tacz.guns.api.event.common.GunFireEvent gunEvent) {
+    @SubscribeEvent
+    public static void weaponShootEvent(com.tacz.guns.api.event.common.GunFireEvent gunEvent) {
         if (gunEvent.getLogicalSide().isServer()) {
             // return early if the shooter is in the blacklist
             for (String entityIdString : EntityBlacklist.BLACKLIST.get()) {
@@ -93,27 +127,29 @@ public class ModEvents {
                 }
             }
 
-            // LOGGER.warn("weaponShootEvent called");
             Map<String, DropData> gunItemMap = TACZConfig.TACZ.get();
             // Get the GunId from the event
             String gunId = gunEvent.getGunItemStack().getTag().getString("GunId");
             // Check if the GunId exists in the map
             if (gunItemMap.containsKey(gunId)) {
-                Item casingItem = (Item)ForgeRegistries.ITEMS.getValue(new ResourceLocation(((DropData)gunItemMap.get(gunId)).item));
-                float dropChance = ((DropData)gunItemMap.get(gunId)).chance;
-                spawnCasing(gunEvent, casingItem, (double)dropChance, gunId);
-            } else if (((Map) TACZReloadConfig.TACZ_RELOAD.get()).containsKey(gunId)) {
-                ItemStack gun = gunEvent.getGunItemStack();
-
-                // for the first time when fired
-                if (gun.getTag() == null) {
-                    CompoundTag tag = gun.getOrCreateTag();
-                    tag.putInt("shot", 0);
+                // Get the item associated with the GunId
+                Item casingItem = ForgeRegistries.ITEMS.getValue(new ResourceLocation(gunItemMap.get(gunId).item));
+                // create new itemstack from the retrieved GunId
+                // The chance the item will drop from the gun
+                float dropChance = gunItemMap.get(gunId).chance;
+                if (dropChance < randomBulletChance.nextFloat() * 100) {
+                    return;
                 }
-
-                CompoundTag tag = gun.getOrCreateTag();
-                int timesShot = gun.getTag().getInt("shot");
-                tag.putInt("shot", timesShot + 1);
+                // Check for a fake player
+                if (gunEvent.getShooter() instanceof FakePlayer fakePlayer) {
+                    // Check if the fake player is the "Create: Sentry Mechanical Arm" sentry
+                    // the fake player class they use is private, so I think this is the next best option?
+                    if (gunEvent.getShooter().getClass().getName() == "euphy.upo.sentrymechanicalarm.util.SentryFakePlayer$RobustFakePlayer") {
+                        tryDepositCasing(gunEvent, casingItem, gunId);
+                    }
+                } else {
+                    spawnCasing(gunEvent, casingItem, gunId);
+                }
             }
             // end of gunItemMap,gunId check, and casing spawning
         }
