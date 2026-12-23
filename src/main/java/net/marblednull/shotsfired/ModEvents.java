@@ -4,11 +4,13 @@ import com.mojang.logging.LogUtils;
 import net.marblednull.shotsfired.config.EntityBlacklist;
 import net.marblednull.shotsfired.config.TACZConfig;
 import net.marblednull.shotsfired.config.TACZEjectionConfig;
+import net.marblednull.shotsfired.config.TACZReloadConfig;
 import net.marblednull.shotsfired.util.DropData;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.core.Direction;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.RandomSource;
-import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.entity.BlockEntity;
@@ -91,6 +93,30 @@ public class ModEvents {
         return false;
     }
 
+        public static void spawnReloadCasing(com.tacz.guns.api.event.common.GunReloadEvent gunEvent, Item casingItem, double dropChance, TACZEjectionConfig.EjectionInfo ejectionInfoByGun) {
+        //Create casing entity
+
+        // Allow casing creation if this is true.
+        // dropChance is thus the chance to spawn a casing.
+        // 100 > 99.9, so continue
+        if (dropChance >= randomBulletChance.nextFloat() * 100) {
+            //LOGGER.warn("Casing broke! Ignoring further shot creation");
+
+            // stuff for the spawn and launch method
+            LivingEntity player = gunEvent.getEntity();
+            // COMMENTED OUT FOR TESTING ONLY
+            double forwardOffset = ejectionInfoByGun.offsetX();
+            double sideOffset = ejectionInfoByGun.offsetY();
+            double upOffset = ejectionInfoByGun.offsetZ();
+            double yawOffset = ejectionInfoByGun.rotationYawDeg();
+            double pitchOffset = ejectionInfoByGun.rotationPitchDeg();
+            double rollOffset = ejectionInfoByGun.rotationRollDeg();
+            double velocity = ejectionInfoByGun.velocity();
+
+            spawnAndLaunchItem(player, forwardOffset, sideOffset, upOffset, yawOffset, pitchOffset, rollOffset, velocity, casingItem);
+        }
+    }
+
     @SubscribeEvent
     public static void weaponShootEvent(com.tacz.guns.api.event.common.GunFireEvent gunEvent) {
         if (gunEvent.getLogicalSide().isServer()) {
@@ -127,5 +153,48 @@ public class ModEvents {
             }
             // end of gunItemMap,gunId check, and casing spawning
         }
+    }
+
+        public static void weaponReloadEvent(com.tacz.guns.api.event.common.GunReloadEvent gunEvent) {
+
+        if (gunEvent.getLogicalSide().isServer()) {
+            for (String entityIdString : EntityBlacklist.BLACKLIST.get()) {
+                if (gunEvent.getEntity().getType() == ForgeRegistries.ENTITY_TYPES.getValue(new ResourceLocation(entityIdString))) {
+                    return;
+                }
+            }
+
+            Map<String, DropData> reloadItemMap = TACZReloadConfig.TACZ_RELOAD.get();
+            // Get the GunId from the event
+            String gunId = gunEvent.getGunItemStack().getTag().getString("GunId");
+            // Check if the GunId exists in the map
+            if (reloadItemMap.containsKey(gunId)) {
+                // Get the item associated with the GunId
+                Item casingItem = ForgeRegistries.ITEMS.getValue(new ResourceLocation(reloadItemMap.get(gunId).item));
+                // The chance the item will drop from the gun
+                float dropChance = reloadItemMap.get(gunId).chance;
+
+                Map<String, TACZEjectionConfig.EjectionInfo> ejectionConfigMap = TACZEjectionConfig.EJECTION_MAP.get();
+                TACZEjectionConfig.EjectionInfo ejectionInfoByGun;
+                if (ejectionConfigMap.containsKey(gunId)) {
+                    ejectionInfoByGun = ejectionConfigMap.get(gunId);
+                } else {
+                    ejectionInfoByGun = ejectionConfigMap.get("fallback");
+                    // LOGGER.warn("No ejection config found for {}, using fallback config", gunId); Deprecated by request
+                }
+
+                ItemStack gun = gunEvent.getGunItemStack();
+                int timesShot = gun.getTag().getInt("shot");
+
+                for (int i = 0; i < timesShot; ++i) {
+                    spawnReloadCasing(gunEvent, casingItem, dropChance, ejectionInfoByGun);
+                }
+
+                CompoundTag tag = gun.getOrCreateTag();
+                tag.putInt("shot", 0);
+
+            }
+
+        } // end of gunItemMap,gunId check, and casing spawning
     }
 }

@@ -6,6 +6,7 @@ import net.marblednull.shotsfired.config.EntityBlacklist;
 //import net.marblednull.shotsfired.config.TACZBurstConfig;
 import net.marblednull.shotsfired.config.TACZConfig;
 import net.marblednull.shotsfired.config.TACZEjectionConfig;
+import net.marblednull.shotsfired.config.TACZReloadConfig;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.server.ServerStartingEvent;
@@ -46,6 +47,7 @@ public class ShotsFired {
             TACZConfig.init();
             // TACZBurstConfig.init(); DEPRECATED
             TACZEjectionConfig.init();
+            TACZReloadConfig.init();
 
         }
 ///  Intentionally deprecated until PB support is added.
