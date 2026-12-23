@@ -38,7 +38,6 @@ public class ShotsFired {
         modEventBus.addListener(this::commonSetup);
         MinecraftForge.EVENT_BUS.register(this);
         // currently planned to use universally for all supported mods
-        MinecraftForge.EVENT_BUS.addListener(ModEvents::weaponShootEvent);
         EntityBlacklist.init();
 
         if (TACZ_PRESENT) {

@@ -17,6 +17,7 @@ import java.util.Map;
 
 import static net.marblednull.shotsfired.util.LaunchItemUtil.spawnAndLaunchItem;
 
+@Mod.EventBusSubscriber(modid = ShotsFired.MODID, bus = Mod.EventBusSubscriber.Bus.FORGE)
 public class ModEvents {
     ///  Main class that handles the casing firing sequence and casing creation, while item physics are gotten from a util.
     private static final Logger LOGGER = LogUtils.getLogger();
