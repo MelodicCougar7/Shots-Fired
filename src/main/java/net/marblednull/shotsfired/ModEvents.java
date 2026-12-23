@@ -76,6 +76,9 @@ public class ModEvents {
 
     private static boolean insertInto(BlockEntity be, ItemStack stack) {
         BlockEntity below = be.getLevel().getBlockEntity(be.getBlockPos().below());
+        if (below == null) {
+            return false;
+        }
         boolean isContainer = below.getCapability(ForgeCapabilities.ITEM_HANDLER, Direction.UP).isPresent();
         if (isContainer) {
             ItemStack remainder = below
