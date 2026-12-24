@@ -15,14 +15,14 @@ import net.minecraft.world.phys.Vec3;
 
 public class LaunchItemUtil {
 
-    public static void spawnAndLaunchItem(LivingEntity player, double forwardDist, double rightDist, double upDist,
+    public static void spawnAndLaunchItem(LivingEntity shooter, double forwardDist, double rightDist, double upDist,
                                           double yawOffsetDeg, double pitchOffsetDeg, double rollOffsetDeg,
                                           double speed, Item casingItem) {
-        Level level = player.level();
+        Level level = shooter.level();
 
-        Vec3 forward = player.getLookAngle().normalize();
+        Vec3 forward = shooter.getLookAngle().normalize();
 
-        float yawRad = (float) Math.toRadians(-player.getYRot());
+        float yawRad = (float) Math.toRadians(-shooter.getYRot());
 
         // Right: perpendicular to forward in the XZ plane
         Vec3 right = new Vec3(
@@ -34,7 +34,7 @@ public class LaunchItemUtil {
         // Up: perpendicular to forward and right
         Vec3 up = right.cross(forward).normalize();
 
-        Vec3 eyePos = player.getEyePosition(1.0F);
+        Vec3 eyePos = shooter.getEyePosition(1.0F);
         Vec3 spawnPos = eyePos
                 .add(forward.scale(forwardDist))
                 .add(right.scale(rightDist))
@@ -48,7 +48,7 @@ public class LaunchItemUtil {
 
         casingEntity.setDeltaMovement(launchDir.scale(speed));
         casingEntity.setDefaultPickUpDelay();
-        player.level().addFreshEntity(casingEntity);
+        shooter.level().addFreshEntity(casingEntity);
     }
 
     // Rotate direction vector using yaw/pitch/roll offsets
